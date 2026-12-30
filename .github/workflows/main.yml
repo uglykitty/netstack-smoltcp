@@ -76,5 +76,5 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - run: cargo fmt -- --check
       - run: cargo clippy --all-features -- -D warnings
-      - run: cargo check --lib -p netstack-smoltcp
-      - run: cargo check --lib -p netstack-smoltcp --all-features
+      - run: cargo check --lib -p ws2tcp-netstack
+      - run: cargo check --lib -p ws2tcp-netstack --all-features

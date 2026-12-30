@@ -52,8 +52,8 @@ require iperf3
 require ip
 [[ $EUID -eq 0 ]] || die "run as root (needs CAP_NET_ADMIN for TUN + netns)"
 [[ -f "$REPO_DIR/Cargo.toml" ]] || die "run from the netstack-smoltcp repo root"
-grep -q 'name = "netstack-smoltcp"' "$REPO_DIR/Cargo.toml" \
-    || die "Cargo.toml does not look like netstack-smoltcp"
+grep -q 'name = "ws2tcp-netstack"' "$REPO_DIR/Cargo.toml" \
+    || die "Cargo.toml does not look like ws2tcp-netstack"
 
 # ── network setup ─────────────────────────────────────────────────────────────
 echo "[net] setting up namespace '$NS' and veth pair..."

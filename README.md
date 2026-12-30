@@ -1,4 +1,11 @@
-# Netstack Smoltcp
+# ws2tcp-netstack
+
+Independent fork of [netstack-smoltcp 0.2.5](https://github.com/cavivie/netstack-smoltcp/tree/0dd8eac384b3751b651c34eed5a6d74f14e26cea) for ws2tcp. The UDP reader skips malformed datagrams and drops IPv4 fragments without reassembly. It reports end of stream only after the receive channel closes and drains.
+
+```toml
+[dependencies]
+ws2tcp-netstack = "0.2.6"
+```
 
 A netstack for the special purpose of turning packets from/to a TUN interface into TCP streams and UDP packets. It uses smoltcp-rs as the backend netstack.
 
@@ -7,14 +14,14 @@ A netstack for the special purpose of turning packets from/to a TUN interface in
 [![Apache licensed, Version 2.0][apache-badge]][apache-url]
 [![Build Status][actions-badge]][actions-url]
 
-[crates-badge]: https://img.shields.io/crates/v/netstack-smoltcp.svg
-[crates-url]: https://crates.io/crates/netstack-smoltcp
+[crates-badge]: https://img.shields.io/crates/v/ws2tcp-netstack.svg
+[crates-url]: https://crates.io/crates/ws2tcp-netstack
 [mit-badge]: https://img.shields.io/badge/license-MIT-blue.svg
-[mit-url]: https://github.com/automesh-network/netstack-smoltcp/blob/master/LICENSE-MIT
+[mit-url]: https://github.com/uglykitty/netstack-smoltcp/blob/main/LICENSE-MIT
 [apache-badge]: https://img.shields.io/badge/license-APACHE2.0-blue.svg
-[apache-url]: https://github.com/automesh-network/netstack-smoltcp/blob/master/LICENSE-APACHE
-[actions-badge]: https://github.com/automesh-network/netstack-smoltcp/workflows/CI/badge.svg
-[actions-url]: https://github.com/automesh-network/netstack-smoltcp/actions?query=workflow%3ACI+branch%3Amain
+[apache-url]: https://github.com/uglykitty/netstack-smoltcp/blob/main/LICENSE-APACHE
+[actions-badge]: https://github.com/uglykitty/netstack-smoltcp/workflows/CI/badge.svg
+[actions-url]: https://github.com/uglykitty/netstack-smoltcp/actions?query=workflow%3ACI+branch%3Amain
 
 ## Features
 
@@ -48,7 +55,7 @@ Currently, it works on most targets, but mainly tested the popular platforms whi
 // let device = tun2::create_as_async(&cfg)?;
 // let framed = device.into_framed();
 
-let (stack, runner, udp_socket, tcp_listener) = netstack_smoltcp::StackBuilder::default()
+let (stack, runner, udp_socket, tcp_listener) = ws2tcp_netstack::StackBuilder::default()
     .stack_buffer_size(512)
     .tcp_buffer_size(4096)
     .enable_udp(true)
@@ -98,13 +105,13 @@ tokio::spawn(async move {
 
 ## Performance
 
-Typically, `netstack-smoltcp` will be used with an tun device, so a careful choice of TUN crate matters.
+Typically, `ws2tcp-netstack` will be used with an tun device, so a careful choice of TUN crate matters.
 
 [tun-rs](https://github.com/tun-rs/tun-rs) have better performance on **Linux** than [rust-tun](https://github.com/meh/rust-tun/) due to GSO/GRO which allow you to process the packets in batches.
 
 `bash scripts/bench-offload.sh` could tell that `tun-rs` boosts the performance by 4x. Try it out on your Linux machine!
 
-The example for using `tun-rs` with `netstack-smoltcp` could be found at [forward-offload-linux.rs](examples/forward-offload-linux.rs)
+The example for using `tun-rs` with `ws2tcp-netstack` could be found at [forward-offload-linux.rs](examples/forward-offload-linux.rs)
 
 For further tuning, refer to `tun-rs`'s detailed [README](https://github.com/tun-rs/tun-rs/blob/main/README.md)
 
@@ -122,7 +129,7 @@ at your option.
 ### Contribution
 
 Unless you explicitly state otherwise, any contribution intentionally submitted
-for inclusion in netstack-smoltcp by you, as defined in the Apache-2.0 license,
+for inclusion in ws2tcp-netstack by you, as defined in the Apache-2.0 license,
 shall be dual licensed as above, without any additional terms or conditions.
 
 ## Inspired By

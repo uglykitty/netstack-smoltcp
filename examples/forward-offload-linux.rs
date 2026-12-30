@@ -1,12 +1,12 @@
 #[cfg(target_os = "linux")]
 mod inner {
     use futures::{SinkExt, StreamExt};
-    use netstack_smoltcp::{StackBuilder, TcpListener, UdpSocket};
     use std::{net::SocketAddr, sync::Arc};
     use structopt::StructOpt;
     use tokio::net::{TcpSocket, TcpStream};
     use tracing::{error, info, warn};
     use tun_rs::{DeviceBuilder, IDEAL_BATCH_SIZE, VIRTIO_NET_HDR_LEN};
+    use ws2tcp_netstack::{StackBuilder, TcpListener, UdpSocket};
 
     // Patched forward example: tun2 → tun-rs with Linux GRO/GSO offload.
     // For further reading, check out https://blog.cloudflare.com/virtual-networking-101-understanding-tap

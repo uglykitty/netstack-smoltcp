@@ -1,18 +1,15 @@
 [package]
-name = "netstack-smoltcp"
-version = "0.2.5"
+name = "ws2tcp-netstack"
+version = "0.2.6"
 edition = "2021"
 authors = ["cavivie <cavivie@gmail.com>"]
 license = "MIT OR Apache-2.0"
-repository = "https://github.com/cavivie/netstack-smoltcp"
-homepage = "https://github.com/cavivie/netstack-smoltcp"
-documentation = "https://docs.rs/netstack-smoltcp"
+repository = "https://github.com/uglykitty/netstack-smoltcp"
+homepage = "https://github.com/uglykitty/netstack-smoltcp"
+documentation = "https://docs.rs/ws2tcp-netstack"
 keywords = ["netstack", "smoltcp", "network", "ip", "tun"]
 categories = ["network-programming"]
-description = """
-A netstack for the special purpose of turning packets from/to a TUN interface
-into TCP streams and UDP packets. It uses smoltcp-rs as the backend netstack.
-"""
+description = "TUN userspace network stack for ws2tcp, forked from netstack-smoltcp with resilient UDP reception."
 rust-version = "1.91"
 
 [dependencies]

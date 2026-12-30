@@ -9,7 +9,7 @@ use futures::{ready, Sink, SinkExt, Stream};
 use smoltcp::wire::UdpPacket;
 use tokio::sync::mpsc::{Receiver, Sender};
 use tokio_util::sync::PollSender;
-use tracing::{error, trace};
+use tracing::trace;
 
 use crate::packet::{AnyIpPktFrame, IpPacket};
 
@@ -56,38 +56,33 @@ impl Stream for ReadHalf {
     type Item = UdpMsg;
 
     fn poll_next(mut self: Pin<&mut Self>, cx: &mut Context) -> Poll<Option<Self::Item>> {
-        self.udp_rx.poll_recv(cx).map(|item| {
-            item.and_then(|frame| {
-                let packet = match IpPacket::new_checked(frame.as_slice()) {
-                    Ok(p) => p,
-                    Err(err) => {
-                        error!("invalid IP packet: {}", err);
-                        return None;
-                    }
-                };
-
-                let src_ip = packet.src_addr();
-                let dst_ip = packet.dst_addr();
-                let payload = packet.payload();
-
-                let packet = match UdpPacket::new_checked(payload) {
-                    Ok(p) => p,
-                    Err(err) => {
-                        error!("invalid err: {err}, src_ip: {src_ip}, dst_ip: {dst_ip}, payload: {payload:?}");
-                        return None;
-                    }
-                };
-                let src_port = packet.src_port();
-                let dst_port = packet.dst_port();
-
-                let src_addr = SocketAddr::new(src_ip, src_port);
-                let dst_addr = SocketAddr::new(dst_ip, dst_port);
-
-                trace!("created UDP socket for {} <-> {}", src_addr, dst_addr);
-
-                Some((packet.payload().to_vec(), src_addr, dst_addr))
-            })
-        })
+        // Only a drained, closed channel ends the stream. Returning None for
+        // one invalid frame can disable a select! arm and stall the whole TUN.
+        loop {
+            let Some(frame) = ready!(self.udp_rx.poll_recv(cx)) else {
+                return Poll::Ready(None);
+            };
+            let Ok(ip) = IpPacket::new_checked(frame.as_slice()) else {
+                trace!("dropping invalid IP packet");
+                continue;
+            };
+            // The stack does not reassemble fragments. A non-initial fragment
+            // can start with bytes that happen to look like a valid UDP header.
+            if let IpPacket::Ipv4(v4) = &ip {
+                if v4.more_frags() || v4.frag_offset() != 0 {
+                    trace!("dropping IPv4 UDP fragment");
+                    continue;
+                }
+            }
+            let Ok(packet) = UdpPacket::new_checked(ip.payload()) else {
+                trace!("dropping malformed UDP packet");
+                continue;
+            };
+            let src = SocketAddr::new(ip.src_addr(), packet.src_port());
+            let dst = SocketAddr::new(ip.dst_addr(), packet.dst_port());
+            trace!("created UDP socket for {src} <-> {dst}");
+            return Poll::Ready(Some((packet.payload().to_vec(), src, dst)));
+        }
     }
 }
 

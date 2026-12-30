@@ -1,10 +1,10 @@
 use std::net::{IpAddr, SocketAddr};
 
 use futures::{SinkExt, StreamExt};
-use netstack_smoltcp::{StackBuilder, TcpListener, UdpSocket};
 use structopt::StructOpt;
 use tokio::net::{TcpSocket, TcpStream};
 use tracing::{error, info, warn};
+use ws2tcp_netstack::{StackBuilder, TcpListener, UdpSocket};
 
 // to run this example, you should set the policy routing **after the start of the main program**
 //
