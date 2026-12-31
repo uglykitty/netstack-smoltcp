@@ -3,6 +3,8 @@ mod device;
 mod runner;
 pub use runner::Runner;
 
+mod fragment;
+pub use fragment::FragmentStats;
 mod packet;
 pub use packet::AnyIpPktFrame;
 

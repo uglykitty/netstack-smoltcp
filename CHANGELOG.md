@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## 0.3.0
+
+- Reassemble IPv4 and IPv6 fragments before dispatch with bounded per-stack state.
+- Fragment locally generated UDP replies and expose fragment counters.
+- Reject UDP configurations with MTU below 56 bytes.
+
 ## 0.2.6 — first ws2tcp-netstack release
 
 - Forked from netstack-smoltcp 0.2.5 under the original MIT OR Apache-2.0 terms.

@@ -135,6 +135,122 @@ async fn ipv4_fragments_never_become_independent_datagrams() {
     }
     stack.send(udp_frame(b"after")).await.unwrap();
     drop(stack);
+    assert_eq!(rx.next().await.unwrap().0, payload);
     assert_eq!(rx.next().await.unwrap().0, b"after");
     assert!(rx.next().await.is_none());
+}
+
+#[tokio::test]
+async fn udp_round_trip_out_of_order_with_duplicate() {
+    use futures::StreamExt;
+    let (mut stack, _, udp, _) = StackBuilder::default()
+        .enable_udp(true)
+        .mtu(1500)
+        .build()
+        .unwrap();
+    let (mut rx, mut tx) = udp.unwrap().split();
+    let src = "10.0.0.1:1234".parse().unwrap();
+    let dst = "10.0.0.2:53".parse().unwrap();
+    let mut previous = None;
+    for size in [1472, 1473, 65507] {
+        let data: Vec<_> = (0..size).map(|i| i as u8).collect();
+        tx.send((data.clone(), src, dst)).await.unwrap();
+        let mut parts = Vec::new();
+        let mut offset = 0;
+        let mut id = None;
+        loop {
+            let frame = timeout(Duration::from_secs(1), stack.next())
+                .await
+                .unwrap()
+                .unwrap()
+                .unwrap();
+            let (h, bytes) = Ipv4Header::from_slice(&frame).unwrap();
+            assert_eq!(h.header_checksum, h.calc_header_checksum());
+            assert_eq!(h.total_len as usize, frame.len());
+            assert!(frame.len() <= 1500);
+            assert_eq!(h.fragment_offset.value() as usize * 8, offset);
+            assert_eq!(*id.get_or_insert(h.identification), h.identification);
+            offset += bytes.len();
+            parts.push(frame);
+            if !h.more_fragments {
+                break;
+            }
+            assert_eq!(offset % 8, 0);
+        }
+        assert_eq!(offset, size + 8);
+        if size > 1472 {
+            assert_ne!(previous, id);
+            previous = id;
+            stack.send(parts.last().unwrap().clone()).await.unwrap();
+        } else {
+            assert_eq!(parts.len(), 1);
+        }
+        for part in parts.into_iter().rev() {
+            stack.send(part).await.unwrap();
+        }
+        assert_eq!(
+            timeout(Duration::from_secs(1), rx.next())
+                .await
+                .unwrap()
+                .unwrap(),
+            (data, src, dst)
+        );
+    }
+}
+
+#[tokio::test]
+async fn ipv6_mtu_boundaries_and_reverse_order() {
+    use futures::StreamExt;
+    let (mut stack, _, udp, _) = StackBuilder::default()
+        .enable_udp(true)
+        .mtu(1280)
+        .build()
+        .unwrap();
+    let (mut rx, mut tx) = udp.unwrap().split();
+    let src = "[2001:db8::1]:1234".parse().unwrap();
+    let dst = "[2001:db8::2]:53".parse().unwrap();
+    for len in [1232, 1233, 65527] {
+        let payload: Vec<_> = (0..len).map(|i| i as u8).collect();
+        tx.send((payload.clone(), src, dst)).await.unwrap();
+        let mut frames = Vec::new();
+        let mut offset = 0;
+        let mut id = None;
+        loop {
+            let f = timeout(Duration::from_secs(1), stack.next())
+                .await
+                .unwrap()
+                .unwrap()
+                .unwrap();
+            assert!(f.len() <= 1280);
+            assert_eq!(u16::from_be_bytes([f[4], f[5]]) as usize, f.len() - 40);
+            if len == 1232 {
+                assert_eq!(f[6], 17);
+                frames.push(f);
+                break;
+            }
+            assert_eq!((f[6], f[40]), (44, 17));
+            assert_eq!(id.get_or_insert(f[44..48].to_vec()), &f[44..48]);
+            let flags = u16::from_be_bytes([f[42], f[43]]);
+            assert_eq!((flags & !1) as usize, offset);
+            offset += f.len() - 48;
+            frames.push(f);
+            if flags & 1 == 0 {
+                assert_eq!(offset, len + 8);
+                break;
+            }
+            assert_eq!(offset % 8, 0);
+        }
+        for f in frames.into_iter().rev() {
+            stack.send(f).await.unwrap();
+        }
+        assert_eq!(
+            timeout(Duration::from_secs(1), rx.next())
+                .await
+                .unwrap()
+                .unwrap(),
+            (payload, src, dst)
+        );
+    }
+    assert_eq!(stack.fragment_stats().fragmented, 2);
+    assert_eq!(stack.fragment_stats().reassembled, 2);
 }

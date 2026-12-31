@@ -1,10 +1,16 @@
 # ws2tcp-netstack
 
-Independent fork of [netstack-smoltcp 0.2.5](https://github.com/cavivie/netstack-smoltcp/tree/0dd8eac384b3751b651c34eed5a6d74f14e26cea) for ws2tcp. The UDP reader skips malformed datagrams and drops IPv4 fragments without reassembly. It reports end of stream only after the receive channel closes and drains.
+Independent fork of [netstack-smoltcp 0.2.5](https://github.com/cavivie/netstack-smoltcp/tree/0dd8eac384b3751b651c34eed5a6d74f14e26cea) for ws2tcp.
+
+The stack reassembles IPv4 and IPv6 packets before transport dispatch. Locally generated UDP replies larger than the configured MTU are fragmented on output. UDP requires an MTU of at least 56 bytes. Use at least 1280 for IPv6 networks.
+
+Each stack stores up to 64 incomplete packets with at most 1024 pieces each and less than 64 KiB of payload per packet. Expiry runs on fragment arrival after 30 seconds for IPv4 or 60 seconds for IPv6. Exact duplicates are ignored and conflicting overlaps discard the assembly. IPv6 atomic fragments bypass the cache. The stack handles skippable Hop-by-Hop and Destination options and routing headers with zero segments left. It does not support AH, ESP or jumbograms.
+
+Use `Stack::fragment_stats()` for completed assemblies, cache expirations, rejected assemblies and fragmented outbound datagrams. TRACE logs include packet sizes. The UDP reader skips malformed datagrams. It reports end of stream only after the receive channel closes and drains.
 
 ```toml
 [dependencies]
-ws2tcp-netstack = "0.2.6"
+ws2tcp-netstack = "0.3.0"
 ```
 
 A netstack for the special purpose of turning packets from/to a TUN interface into TCP streams and UDP packets. It uses smoltcp-rs as the backend netstack.

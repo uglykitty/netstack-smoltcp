@@ -66,14 +66,6 @@ impl Stream for ReadHalf {
                 trace!("dropping invalid IP packet");
                 continue;
             };
-            // The stack does not reassemble fragments. A non-initial fragment
-            // can start with bytes that happen to look like a valid UDP header.
-            if let IpPacket::Ipv4(v4) = &ip {
-                if v4.more_frags() || v4.frag_offset() != 0 {
-                    trace!("dropping IPv4 UDP fragment");
-                    continue;
-                }
-            }
             let Ok(packet) = UdpPacket::new_checked(ip.payload()) else {
                 trace!("dropping malformed UDP packet");
                 continue;

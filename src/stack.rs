@@ -12,6 +12,7 @@ use tracing::{debug, trace};
 
 use crate::{
     filter::{IpFilter, IpFilters},
+    fragment::{Fragments, Reassembly},
     packet::{AnyIpPktFrame, IpPacket},
     runner::Runner,
     tcp::TcpListener,
@@ -138,6 +139,12 @@ impl StackBuilder {
         Option<UdpSocket>,
         Option<TcpListener>,
     )> {
+        if self.enable_udp && self.mtu < 56 {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "dual-stack UDP requires MTU >= 56",
+            ));
+        }
         let (stack_tx, stack_rx) = channel(self.stack_buffer_size);
 
         let (udp_tx, udp_rx) = if self.enable_udp {
@@ -184,6 +191,10 @@ impl StackBuilder {
         let stack = Stack {
             ip_filters: self.ip_filters,
             stack_rx,
+            mtu: self.mtu,
+            next_id: rand::random(),
+            incoming: Reassembly::default(),
+            outgoing: None,
             sink_buf: None,
             udp_tx,
             tcp_tx,
@@ -195,6 +206,10 @@ impl StackBuilder {
 }
 
 pub struct Stack {
+    mtu: usize,
+    next_id: u32,
+    incoming: Reassembly,
+    outgoing: Option<Fragments>,
     ip_filters: IpFilters<'static>,
     sink_buf: Option<(AnyIpPktFrame, IpProtocol)>,
     udp_tx: Option<PollSender<AnyIpPktFrame>>,
@@ -204,6 +219,10 @@ pub struct Stack {
 }
 
 impl Stack {
+    pub fn fragment_stats(&self) -> crate::FragmentStats {
+        self.incoming.stats
+    }
+
     fn poll_send(&mut self, cx: &mut Context<'_>) -> Poll<Result<(), std::io::Error>> {
         let (item, proto) = match self.sink_buf.take() {
             Some(val) => val,
@@ -240,7 +259,27 @@ impl Stream for Stack {
     type Item = std::io::Result<AnyIpPktFrame>;
 
     fn poll_next(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Self::Item>> {
+        if let Some(parts) = &mut self.outgoing {
+            if let Some(part) = parts.next() {
+                return Poll::Ready(Some(Ok(part)));
+            }
+            self.outgoing = None;
+        }
         match self.stack_rx.poll_recv(cx) {
+            Poll::Ready(Some(pkt))
+                if self.udp_tx.is_some()
+                    && pkt.len() > self.mtu
+                    && ((pkt.first() == Some(&0x45) && pkt.get(9) == Some(&17))
+                        || (pkt[0] >> 4 == 6 && pkt[6] == 17)) =>
+            {
+                trace!(bytes = pkt.len(), mtu = self.mtu, "fragmenting UDP reply");
+                self.incoming.stats.fragmented += 1;
+                let mut parts = Fragments::new(pkt, self.mtu, self.next_id);
+                self.next_id = self.next_id.wrapping_add(1);
+                let first = parts.next();
+                self.outgoing = Some(parts);
+                Poll::Ready(first.map(Ok))
+            }
             Poll::Ready(Some(pkt)) => Poll::Ready(Some(Ok(pkt))),
             Poll::Ready(None) => Poll::Ready(None),
             Poll::Pending => Poll::Pending,
@@ -281,7 +320,23 @@ impl Sink<AnyIpPktFrame> for Stack {
             return Ok(());
         }
 
-        let protocol = packet.protocol();
+        let mut protocol = packet.protocol();
+        let item = match packet {
+            IpPacket::Ipv4(ip) if ip.more_frags() || ip.frag_offset() != 0 => {
+                let Some(frame) = self.incoming.push(&ip, std::time::Instant::now()) else {
+                    return Ok(());
+                };
+                frame
+            }
+            IpPacket::Ipv6(ip) if matches!(item[6], 0 | 43 | 44 | 60) => {
+                let Some(frame) = self.incoming.ipv6(&ip, std::time::Instant::now()) else {
+                    return Ok(());
+                };
+                protocol = IpProtocol::from(frame[6]);
+                frame
+            }
+            _ => item,
+        };
         if matches!(
             protocol,
             IpProtocol::Tcp | IpProtocol::Udp | IpProtocol::Icmp | IpProtocol::Icmpv6
